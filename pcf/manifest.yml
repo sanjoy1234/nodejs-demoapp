@@ -1,0 +1,9 @@
+applications:
+- name: nodejs-demoapp
+  memory: 512M
+  instances: 2
+  buildpacks:
+  - nodejs_buildpack
+  routes:
+  - route: nodejs-demoapp.apps.internal
+  services: []
