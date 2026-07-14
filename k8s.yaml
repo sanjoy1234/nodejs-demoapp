@@ -1,0 +1,127 @@
+---
+# Source: nodejs-demoapp/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nodejs-demoapp
+spec:
+  podSelector:
+    matchLabels: {app: nodejs-demoapp}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 8080
+  egress:
+  - to:
+    - namespaceSelector: {}
+---
+# Source: nodejs-demoapp/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: nodejs-demoapp
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: nodejs-demoapp}
+---
+# Source: nodejs-demoapp/templates/secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nodejs-demoapp-services
+type: Opaque
+stringData:
+  SERVICE_BINDINGS: "{}"
+---
+# Source: nodejs-demoapp/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nodejs-demoapp-config
+data:
+  APP_ID: nodejs-demoapp
+  PORT: "8080"
+---
+# Source: nodejs-demoapp/templates/deployment.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: nodejs-demoapp
+spec:
+  type: ClusterIP
+  selector: {app: nodejs-demoapp}
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+---
+# Source: nodejs-demoapp/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nodejs-demoapp
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: nodejs-demoapp}
+  template:
+    metadata:
+      labels: {app: nodejs-demoapp}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: app
+        image: us-central1-docker.pkg.dev/MigrationFactory-migration-demo/MigrationFactory/nodejs-demoapp:phase-b
+        ports:
+        - name: http
+          containerPort: 8080
+        envFrom:
+        - configMapRef: {name: nodejs-demoapp-config}
+        - secretRef: {name: nodejs-demoapp-services}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        resources:
+          limits:
+            cpu: 300m
+            memory: 384Mi
+          requests:
+            cpu: 25m
+            memory: 64Mi
+        readinessProbe:
+          tcpSocket: {port: 8080}
+          initialDelaySeconds: 10
+        livenessProbe:
+          tcpSocket: {port: 8080}
+          initialDelaySeconds: 30
+      volumes:
+      - name: tmp
+        emptyDir: {}
+---
+# Source: nodejs-demoapp/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: nodejs-demoapp
+spec:
+  minReplicas: 1
+  maxReplicas: 2
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: nodejs-demoapp
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 75

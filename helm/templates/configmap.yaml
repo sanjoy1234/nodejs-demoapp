@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nodejs-demoapp-config
+data:
+  APP_ID: nodejs-demoapp
+  PORT: "8080"
